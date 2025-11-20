@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>APP Inventario Multisucursal (Demo)</title>
+  <style>
+    :root{--pink:#ffeef0;--accent:#e11d48;--dark:#111}
+    *{box-sizing:border-box}
+    body{font-family:Inter,system-ui,Arial,Helvetica,sans-serif;margin:0;background:linear-gradient(180deg,var(--pink),#fff);color:var(--dark);min-height:100vh}
+    header{background:white;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 6px 20px rgba(0,0,0,.06);position:sticky;top:0;z-index:5}
+    h1{font-size:18px;margin:0}
+    .container{padding:16px;max-width:1100px;margin:0 auto}
+    .card{background:white;border-radius:14px;padding:12px;margin-bottom:12px;box-shadow:0 8px 24px rgba(0,0,0,.06)}
+    .grid{display:grid;gap:10px}
+    .cols-3{grid-template-columns:1fr 1fr 1fr}
+    .row{display:flex;gap:10px}
+    label{font-size:13px}
+    input,select,textarea{width:100%;padding:8px;border-radius:8px;border:1px solid #ddd}
+    button{background:var(--accent);color:white;border:none;padding:10px 12px;border-radius:8px;cursor:pointer}
+    .small{font-size:12px}
+    .muted{color:#666}
+    nav{display:flex;gap:8px}
+    nav button{background:transparent;color:var(--dark);padding:8px;border-radius:8px;border:1px solid transparent}
+    .ticket{font-family:monospace;background:#fff;padding:12px;border-radius:8px}
+    .table{width:100%;border-collapse:collapse}
+    .table th,.table td{padding:8px;border-bottom:1px solid #eee;text-align:left}
+    @media(min-width:900px){.stack-lg{display:flex;gap:12px}.stack-lg > *{flex:1}}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>INVENTARIO MULTISUCURSAL — DEMO</h1>
+    <nav>
+      <button id="btn-logout" class="small">Cerrar sesión</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="card" id="panel-login">
+      <h2 class="small">Acceso</h2>
+      <div class="grid cols-3">
+        <div>
+          <label>Sucursal</label>
+          <select id="login-sucursal"></select>
+        </div>
+        <div>
+          <label>Usuario</label>
+          <input id="login-user" placeholder="nombre vendedor" />
+        </div>
+        <div>
+          <label>Clave (demo)</label>
+          <input id="login-pass" placeholder="1234" type="password" />
+        </div>
+      </div>
+      <div style="margin-top:10px">
+        <button id="btn-login">Entrar</button>
+        <button id="btn-guest" class="small">Entrar como invitado</button>
+      </div>
+      <p class="muted small">Nota: Este demo guarda todo en el navegador. Para multiusuario real debes conectar un servidor o Google Sheets/Firestore.</p>
+    </section>
+
+    <section class="card" id="panel-main" style="display:none">
+      <div class="stack-lg">
+        <div>
+          <h3>Panel — <span id="current-sucursal"></span></h3>
+          <div class="row" style="margin-bottom:8px">
+            <button id="btn-new-product">Agregar producto</button>
+            <button id="btn-transfer-stock">Enviar stock a sucursal</button>
+            <button id="btn-sales">Vender (POS)</button>
+            <button id="btn-reports">Informes</button>
+            <button id="btn-config">Config Ticket</button>
+          </div>
+
+          <div id="list-products" class="card" style="padding:8px"></div>
+        </div>
+
+        <aside style="min-width:260px">
+          <div class="card">
+            <h4>Datos empresa / Ticket</h4>
+            <div class="small muted">Personaliza lo que aparece en el ticket</div>
+            <label>Nombre empresa</label>
+            <input id="cfg-name" placeholder="Mi Comercio S.A. de C.V." />
+            <label>RFC / Datos fiscales</label>
+            <input id="cfg-rfc" placeholder="RFC: XAXX010101000" />
+            <label>Teléfono</label>
+            <input id="cfg-phone" placeholder="55 1234 5678" />
+            <label>Dirección</label>
+            <input id="cfg-address" placeholder="Calle, Colonia, Ciudad" />
+            <div style="margin-top:8px"><button id="btn-save-config">Guardar</button></div>
+          </div>
+
+          <div class="card">
+            <h4>Exportar / Backup</h4>
+            <button id="btn-export-json">Exportar JSON</button>
+            <button id="btn-import-json">Importar JSON</button>
+            <input type="file" id="import-file" style="display:none" />
+            <div style="margin-top:8px"><button id="btn-clear-data" class="small">Borrar datos (todo)</button></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Modal: Nuevo producto -->
+    <section class="card" id="modal-product" style="display:none">
+      <h3>Agregar / Actualizar producto</h3>
+      <div class="grid cols-3">
+        <div>
+          <label>SKU o Clave (opcional)</label>
+          <input id="p-sku" />
+        </div>
+        <div>
+          <label>Descripción</label>
+          <input id="p-desc" />
+        </div>
+        <div>
+          <label>Categoría</label>
+          <input id="p-cat" />
+        </div>
+        <div>
+          <label>Precio COMPRA</label>
+          <input id="p-cost" type="number" step="0.01" />
+        </div>
+        <div>
+          <label>Precio VENTA</label>
+          <input id="p-price" type="number" step="0.01" />
+        </div>
+        <div>
+          <label>Cantidad</label>
+          <input id="p-qty" type="number" step="1" />
+        </div>
+      </div>
+      <div style="margin-top:8px">
+        <label>Enviar a sucursal</label>
+        <select id="p-target-branch"></select>
+      </div>
+      <div style="margin-top:8px"><button id="btn-save-product">Guardar producto</button> <button id="btn-close-product" class="small">Cerrar</button></div>
+    </section>
+
+    <!-- Modal: Transfer stock -->
+    <section class="card" id="modal-transfer" style="display:none">
+      <h3>Enviar stock desde inventario general</h3>
+      <label>Producto</label>
+      <select id="t-product"></select>
+      <label>Sucursal destino</label>
+      <select id="t-branch"></select>
+      <label>Cantidad</label>
+      <input id="t-qty" type="number" />
+      <div style="margin-top:8px"><button id="btn-do-transfer">Enviar</button> <button id="btn-close-transfer" class="small">Cerrar</button></div>
+    </section>
+
+    <!-- Modal: POS -->
+    <section class="card" id="modal-pos" style="display:none">
+      <h3>Punto de venta — VENDER</h3>
+      <label>Buscar producto</label>
+      <input id="pos-search" placeholder="Descripción o SKU" />
+      <div id="pos-list" style="margin-top:8px"></div>
+      <h4>Carrito</h4>
+      <div id="pos-cart"></div>
+      <label>Forma de pago</label>
+      <select id="pos-pay"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia bancaria</option></select>
+      <div style="margin-top:6px"><button id="btn-complete-sale">Cobrar y Generar Ticket</button> <button id="btn-close-pos" class="small">Cerrar</button></div>
+    </section>
+
+    <!-- Modal: Reports -->
+    <section class="card" id="modal-reports" style="display:none">
+      <h3>Informes</h3>
+      <label>Fecha</label>
+      <input id="r-date" type="date" />
+      <div id="r-results" style="margin-top:8px"></div>
+      <div style="margin-top:8px"><button id="btn-run-report">Generar</button> <button id="btn-close-report" class="small">Cerrar</button></div>
+    </section>
+
+    <!-- Ticket preview -->
+    <section class="card" id="modal-ticket" style="display:none">
+      <h3>Ticket</h3>
+      <div id="ticket-content" class="ticket"></div>
+      <div style="margin-top:8px"><button id="btn-print" >Imprimir</button> <button id="btn-close-ticket" class="small">Cerrar</button></div>
+    </section>
+
+  </main>
+
+  <script>
+    // ===== Demo data & storage =====
+    const STORE_KEY = 'inventario_demo_v1';
+    const stateDefault = {
+      branches: [
+        {id:'central',name:'Inventario General',password:'admin'},
+        {id:'suc1',name:'Sucursal 1',password:'1234'},
+        {id:'suc2',name:'Sucursal 2',password:'1234'}
+      ],
+      products: {}, // by sku: {sku,desc,cost,price, qty_in_general, qty_by_branch:{suc1:10}}
+      sales: [], // {id,timestamp,branch,user,items:[{sku,desc,qty,unit,subtotal}], total, paymethod}
+      cfg:{name:'Mi Comercio',rfc:'',phone:'',address:'',ticketCounter:1}
+    };
+
+    function load(){
+      const raw = localStorage.getItem(STORE_KEY);
+      if(!raw){ localStorage.setItem(STORE_KEY,JSON.stringify(stateDefault)); return JSON.parse(JSON.stringify(stateDefault)); }
+      try{ return JSON.parse(raw);}catch(e){ localStorage.setItem(STORE_KEY,JSON.stringify(stateDefault)); return JSON.parse(JSON.stringify(stateDefault)); }
+    }
+    function save(state){ localStorage.setItem(STORE_KEY,JSON.stringify(state)); }
+
+    let state = load();
+    let session = {branchId:null,user:null};
+
+    // ===== UI helpers =====
+    const $ = id => document.getElementById(id);
+    function setVisible(id, yes){ $(id).style.display = yes? 'block':'none'; }
+
+    // Initialize selects
+    function renderBranchOptions(){
+      const selLogin = $('login-sucursal');
+      selLogin.innerHTML='';
+      state.branches.forEach(b=>{
+        const opt = document.createElement('option'); opt.value=b.id; opt.textContent=b.name; selLogin.appendChild(opt);
+      });
+
+      const ptarget = $('p-target-branch'); ptarget.innerHTML='';
+      state.branches.forEach(b=>{ const o=document.createElement('option'); o.value=b.id; o.textContent=b.name; ptarget.appendChild(o); });
+
+      const tbranch = $('t-branch'); tbranch.innerHTML=''; state.branches.forEach(b=>{ const o=document.createElement('option'); o.value=b.id; o.textContent=b.name; tbranch.appendChild(o); });
+    }
+
+    function renderProductsList(){
+      const container = $('list-products'); container.innerHTML='';
+      const table = document.createElement('table'); table.className='table';
+      const thead = document.createElement('thead'); thead.innerHTML='<tr><th>SKU</th><th>Descripción</th><th>Precio V</th><th>Stock (sucursal)</th><th>Acciones</th></tr>';
+      table.appendChild(thead);
+      const tbody = document.createElement('tbody');
+      Object.values(state.products).forEach(p=>{
+        const tr = document.createElement('tr');
+        const stock = (p.qty_by_branch && p.qty_by_branch[session.branchId]) || 0;
+        tr.innerHTML = `<td>${p.sku||''}</td><td>${p.desc}</td><td>${p.price.toFixed(2)}</td><td>${stock}</td><td><button data-sku="${p.sku}" class="btn-edit">Editar</button></td>`;
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      container.appendChild(table);
+
+      // attach edit handlers
+      container.querySelectorAll('.btn-edit').forEach(b=>b.addEventListener('click',e=>{
+        const sku = e.target.dataset.sku; openProductModal(state.products[sku]);
+      }));
+    }
+
+    // ===== Modals =====
+    function openProductModal(product){
+      setVisible('modal-product',true);
+      $('p-sku').value = product?product.sku:(Date.now().toString(36));
+      $('p-desc').value = product?product.desc:'';
+      $('p-cat').value = product?product.cat:'';
+      $('p-cost').value = product?product.cost:0;
+      $('p-price').value = product?product.price:0;
+      $('p-qty').value = product?0:1;
+
+      // target branch list
+      const sel = $('p-target-branch'); sel.innerHTML=''; state.branches.forEach(b=>{ const o=document.createElement('option'); o.value=b.id; o.textContent=b.name; sel.appendChild(o); });
+    }
+
+    function closeProductModal(){ setVisible('modal-product',false); }
+
+    function openTransferModal(){
+      setVisible('modal-transfer',true);
+      const sel = $('t-product'); sel.innerHTML=''; Object.values(state.products).forEach(p=>{ const o=document.createElement('option'); o.value=p.sku; o.textContent=p.desc + ' ('+p.sku+')'; sel.appendChild(o); });
+      renderBranchOptions();
+    }
+
+    function closeTransferModal(){ setVisible('modal-transfer',false); }
+
+    function openPOS(){ setVisible('modal-pos',true); renderPOSList(); renderCart(); }
+    function closePOS(){ setVisible('modal-pos',false); }
+
+    function openReports(){ setVisible('modal-reports',true); }
+    function closeReports(){ setVisible('modal-reports',false); }
+
+    function openTicket(content){ setVisible('modal-ticket',true); $('ticket-content').innerHTML = content; }
+
+    // ===== Product save =====
+    $('btn-save-product').addEventListener('click',()=>{
+      const sku = $('p-sku').value || Date.now().toString(36);
+      const p = { sku, desc: $('p-desc').value, cat: $('p-cat').value, cost: parseFloat($('p-cost').value)||0, price: parseFloat($('p-price').value)||0, qty_by_branch: {} };
+      // add to general inventory (central)
+      if(!state.products[sku]){ state.products[sku]=p; }
+      // if adding qty, put into chosen branch
+      const target = $('p-target-branch').value;
+      const qty = parseInt($('p-qty').value)||0;
+      if(qty>0){ state.products[sku].qty_by_branch[target] = (state.products[sku].qty_by_branch[target]||0) + qty; }
+      save(state); closeProductModal(); renderProductsList();
+    });
+
+    $('btn-close-product').addEventListener('click',closeProductModal);
+
+    // ===== Transfer logic =====
+    $('btn-do-transfer').addEventListener('click',()=>{
+      const sku = $('t-product').value; const branch = $('t-branch').value; const qty = parseInt($('t-qty').value)||0;
+      if(!sku||!branch||qty<=0) return alert('Completa los datos');
+      state.products[sku].qty_by_branch[branch] = (state.products[sku].qty_by_branch[branch]||0) + qty;
+      save(state); closeTransferModal(); renderProductsList(); alert('Stock enviado');
+    });
+
+    $('btn-close-transfer').addEventListener('click',closeTransferModal);
+
+    // ===== POS =====
+    let cart = [];
+    function renderPOSList(){
+      const q = $('pos-search').value.toLowerCase();
+      const list = $('pos-list'); list.innerHTML='';
+      Object.values(state.products).forEach(p=>{
+        const stock = p.qty_by_branch[session.branchId]||0;
+        if(q && !(p.desc.toLowerCase().includes(q) || (p.sku||'').toLowerCase().includes(q))) return;
+        const div = document.createElement('div'); div.style.display='flex'; div.style.justifyContent='space-between'; div.style.gap='10px'; div.style.padding='6px 0';
+        div.innerHTML = `<div><strong>${p.desc}</strong><div class='small'>Precio: ${p.price.toFixed(2)} — Stock: ${stock}</div></div><div><button data-sku='${p.sku}'>Agregar</button></div>`;
+        list.appendChild(div);
+      });
+      list.querySelectorAll('button').forEach(b=>b.addEventListener('click',e=>{
+        const sku = e.target.dataset.sku; addToCart(sku);
+      }));
+    }
+
+    function addToCart(sku){
+      const p = state.products[sku]; if(!p) return;
+      const stock = p.qty_by_branch[session.branchId]||0; if(stock<=0) return alert('No hay stock en esta sucursal');
+      const item = cart.find(i=>i.sku===sku);
+      if(item){ if(item.qty+1>stock) return alert('No hay suficiente stock'); item.qty+=1; item.sub = item.qty*item.unit; } else { cart.push({sku,desc:p.desc,qty:1,unit:p.price,sub:p.price}); }
+      renderCart();
+    }
+
+    function renderCart(){
+      const node = $('pos-cart'); node.innerHTML=''; if(cart.length===0) node.innerHTML='<div class="muted">Carrito vacío</div>';
+      let total=0; cart.forEach((it,idx)=>{ total+=it.sub; const div = document.createElement('div'); div.style.display='flex'; div.style.justifyContent='space-between'; div.style.gap='10px'; div.style.padding='6px 0'; div.innerHTML=`<div>${it.desc} x${it.qty} <span class='small'>@ ${it.unit.toFixed(2)}</span></div><div><strong>${it.sub.toFixed(2)}</strong> <button data-idx='${idx}' class='small'>x</button></div>`; node.appendChild(div); });
+      const foot = document.createElement('div'); foot.style.marginTop='8px'; foot.innerHTML=`<div><strong>TOTAL: ${total.toFixed(2)}</strong></div>`; node.appendChild(foot);
+      node.querySelectorAll('button[data-idx]').forEach(b=>b.addEventListener('click',e=>{ cart.splice(parseInt(e.target.dataset.idx),1); renderCart(); }));
+    }
+
+    $('pos-search').addEventListener('input',renderPOSList);
+
+    $('btn-complete-sale').addEventListener('click',()=>{
+      if(cart.length===0) return alert('Carrito vacío');
+      const paymethod = $('pos-pay').value; const total = cart.reduce((s,i)=>s+i.sub,0);
+      const id = 'S'+(state.cfg.ticketCounter||1).toString().padStart(6,'0');
+      const sale = { id, timestamp: new Date().toISOString(), branch: session.branchId, user: session.user, items: JSON.parse(JSON.stringify(cart)), total, paymethod };
+      // deduct stock
+      sale.items.forEach(it=>{ state.products[it.sku].qty_by_branch[session.branchId] = (state.products[it.sku].qty_by_branch[session.branchId] || 0) - it.qty; });
+      state.sales.push(sale);
+      state.cfg.ticketCounter = (state.cfg.ticketCounter||1) + 1;
+      save(state);
+      // create ticket
+      const ticketHtml = buildTicketHtml(sale);
+      openTicket(ticketHtml);
+      cart = []; renderCart(); renderProductsList();
+    });
+
+    function buildTicketHtml(sale){
+      const cfg = state.cfg; const d = new Date(sale.timestamp);
+      let html = `<div><strong>${cfg.name}</strong><div class='small'>${cfg.rfc||''}</div><div class='small'>${cfg.address||''}</div><div class='small'>Tel: ${cfg.phone||''}</div><hr/></div>`;
+      html += `<div>Ticket: ${sale.id}<br/>Sucursal: ${state.branches.find(b=>b.id===sale.branch)?.name || sale.branch}<br/>Vendedor: ${sale.user || ''}<br/>Fecha: ${d.toLocaleString()}</div><hr/>`;
+      html += `<table style='width:100%'><thead><tr><th>Desc</th><th>Cant</th><th>Unit</th><th>Total</th></tr></thead><tbody>`;
+      sale.items.forEach(it=>{ html+=`<tr><td>${it.desc}</td><td style='text-align:center'>${it.qty}</td><td style='text-align:right'>${it.unit.toFixed(2)}</td><td style='text-align:right'>${it.sub.toFixed(2)}</td></tr>` });
+      html += `</tbody></table><hr/>`;
+      html += `<div style='text-align:right'><strong>Gran Total: ${sale.total.toFixed(2)}</strong></div>`;
+      html += `<div class='small muted'>Forma pago: ${sale.paymethod}</div>`;
+      html += `<div style='margin-top:8px' class='small'>FIRMA: ____________________</div>`;
+      return html;
+    }
+
+    // Print
+    $('btn-print').addEventListener('click',()=>{
+      const w = window.open('','_blank'); w.document.write('<html><head><title>Ticket</title></head><body>'+$('ticket-content').innerHTML+'</body></html>'); w.document.close(); w.print();
+    });
+
+    $('btn-close-ticket').addEventListener('click',()=>setVisible('modal-ticket',false));
+
+    // ===== Reports =====
+    $('btn-run-report').addEventListener('click',()=>{
+      const date = $('r-date').value; if(!date) return alert('Selecciona fecha');
+      const results = state.sales.filter(s=>s.timestamp.slice(0,10)===date && s.branch===session.branchId);
+      let total = 0; let costTotal = 0;
+      results.forEach(s=>{ total+=s.total; s.items.forEach(it=>{ const prod = state.products[it.sku]; costTotal += (prod?prod.cost:0) * it.qty; }); });
+      const profit = total - costTotal;
+      $('r-results').innerHTML = `<div>Ventas: ${results.length} — Ingresos: ${total.toFixed(2)} — Costo ventas: ${costTotal.toFixed(2)} — Ganancia: ${profit.toFixed(2)}</div>`;
+    });
+
+    // ===== Config save =====
+    $('btn-save-config').addEventListener('click',()=>{
+      state.cfg.name = $('cfg-name').value; state.cfg.rfc = $('cfg-rfc').value; state.cfg.phone = $('cfg-phone').value; state.cfg.address = $('cfg-address').value; save(state); alert('Guardado');
+    });
+
+    // ===== Export / Import =====
+    $('btn-export-json').addEventListener('click',()=>{
+      const data = JSON.stringify(state); const blob = new Blob([data],{type:'application/json'}); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download='inventario_backup.json'; a.click(); URL.revokeObjectURL(url);
+    });
+    $('btn-import-json').addEventListener('click',()=>$('import-file').click());
+    $('import-file').addEventListener('change',e=>{
+      const f = e.target.files[0]; if(!f) return; const reader = new FileReader(); reader.onload = ev=>{ try{ state = JSON.parse(ev.target.result); save(state); alert('Importado'); location.reload(); }catch(err){ alert('Error al importar'); } }; reader.readAsText(f);
+    });
+    $('btn-clear-data').addEventListener('click',()=>{ if(confirm('Borrar todos los datos?')){ localStorage.removeItem(STORE_KEY); state = load(); location.reload(); } });
+
+    // ===== Auth / login demo =====
+    $('btn-login').addEventListener('click',()=>{
+      const bid = $('login-sucursal').value; const user = $('login-user').value||'Vendedor'; const pass = $('login-pass').value||'';
+      const branch = state.branches.find(b=>b.id===bid);
+      if(!branch) return alert('Sucursal no válida');
+      if(branch.password && branch.password !== pass) return alert('Clave incorrecta (demo)');
+      session.branchId = bid; session.user = user; onLogin();
+    });
+    $('btn-guest').addEventListener('click',()=>{ session.branchId = state.branches[1].id; session.user='Invitado'; onLogin(); });
+    $('btn-logout').addEventListener('click',()=>{ session = {branchId:null,user:null}; setVisible('panel-main',false); setVisible('panel-login',true); });
+
+    function onLogin(){
+      setVisible('panel-login',false); setVisible('panel-main',true);
+      $('current-sucursal').textContent = state.branches.find(b=>b.id===session.branchId).name;
+      renderBranchOptions(); renderProductsList();
+      $('cfg-name').value = state.cfg.name; $('cfg-rfc').value = state.cfg.rfc; $('cfg-phone').value = state.cfg.phone; $('cfg-address').value = state.cfg.address;
+    }
+
+    // UI Buttons
+    $('btn-new-product').addEventListener('click',()=>openProductModal());
+    $('btn-transfer-stock').addEventListener('click',()=>openTransferModal());
+    $('btn-sales').addEventListener('click',()=>openPOS());
+    $('btn-reports').addEventListener('click',()=>openReports());
+    $('btn-config').addEventListener('click',()=>setVisible('modal-ticket',false));
+
+    // initial render
+    renderBranchOptions();
+
+    // small UX: close modals by clicking close
+    $('btn-close-pos').addEventListener('click',closePOS);
+    $('btn-close-report').addEventListener('click',closeReports);
+
+    // save on unload
+    window.addEventListener('beforeunload',()=>save(state));
+
+  </script>
+</body>
+</html>
